@@ -1,0 +1,21 @@
+# secrets
+.tcli-token
+*.token
+.env
+
+# build output
+bin/
+obj/
+package/plugins/
+*.zip
+
+# local-only bundles and decompiled game code (never redistribute)
+share-aio/
+share/
+decomp/
+*.dll
+*.pdb
+
+# misc
+*.log
+.vs/

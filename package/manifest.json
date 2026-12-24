@@ -1,0 +1,7 @@
+{
+  "name": "Tax_Breaks",
+  "version_number": "1.6.0",
+  "website_url": "",
+  "description": "Augment draft for R.E.P.O. Between levels, pick 1 of 3 Tax Breaks (passive buffs for you) and the monsters get an Audit of the same tier. 120 augments, lobby-wide tier roll, no repeats in a run, host-authoritative. Hold L to see everyone's picks.",
+  "dependencies": ["BepInEx-BepInExPack-5.4.2100"]
+}
