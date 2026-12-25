@@ -1,7 +1,46 @@
 # Changelog
 
-## 1.6.0
-- Relisted under a new name (Tax Breaks). No gameplay changes.
+## 1.6.13
+- MULTIPLAYER SWEEP: Steady Hands / Item Whisperer now protect every player's held item (item damage is only computed on the host, so the host applies it for everyone). Healing Beam / Medic Beam now works when a guest heals a teammate (routed through the host; the game drops heals from anyone but the host or the avatar owner). Fixed a per-frame error when a protected item was destroyed.
+
+## 1.6.12
+- FIXED Big Spender for real: the game only deducts money on the HOST at checkout (DestroyTheFirstPhysObjectsInShopList / DestroyAllPhysObjectsInShoppingList). The mod now hooks those two calls and measures the purchase there, so it works for every player in every lobby. Every purchase is logged.
+
+## 1.6.11
+- Diagnostics: Big Spender logs every balance drop it sees and whether it counted it.
+
+## 1.6.10
+- Big Spender reworked: the team balance is watched in real time and any drop counts as spending (shop, truck upgrade stand, rerolls). The HP upgrade itself is the game's own, which already applies immediately.
+
+## 1.6.9
+- Big Spender: the +20 max health now applies to the owner immediately in the shop (the game only reads the stat at level start), and logs when it triggers.
+
+## 1.6.8
+- Audit count now scales with lobby size: 1 player = 1 audit, up to 16 players = 16 audits per level. The draft still decides the first; the rest are dealt from the same tier without repeating one already filed this run.
+
+## 1.6.7
+- FIXED Big Spender: shop spending was counted in the game's ,000 units, so it never reached the ,000 threshold.
+
+## 1.6.6
+- Multiplier audits (Gnome Horde, Gnome Apocalypse, Shadow Games, Rugrat Riot, Mind Games) now bring their own monsters when the level has none to multiply. Card text updated.
+
+## 1.6.5
+- FIXED a per-frame error (ArgumentNullException: key) that started once a shielded item or a monster was destroyed while still tracked by the mod.
+
+## 1.6.4
+- FIXED Tax Evasion: the 10% payout bonus was lost in the game's money rounding. It now adds 10% after the game credits a payout (rounded to the nearest ,000).
+
+## 1.6.3
+- Hard Targets (and the other named-monster audits) now send in one of each target monster if none is on the map, so the buff always has someone to buff.
+
+## 1.6.2
+- FIXED money payouts being 1000x too large (Shop Stipend paid $500,000, Life Insurance would have paid $2,000,000). The game stores money in thousands.
+- Shop Stipend is now +$1,000 per shop visit (the game has no $500 unit; money moves in $1,000 steps).
+
+## 1.6.1
+- FIXED Hug It Out: never spawned anything (wrong internal lookup, and it was multiplayer-only). Every monster now gets its Heart Hugger, solo included.
+- Magnet Semibot now pulls valuables only. Doors, props and furniture stay put.
+
 
 ## 1.5.7
 - FIXED Head Start: the valuable was never actually moved (the code looked for its physics body in the wrong place). Now teleported properly and cannot break on arrival.

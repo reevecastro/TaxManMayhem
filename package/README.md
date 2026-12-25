@@ -1,8 +1,6 @@
-# Tax Breaks — an augment draft for R.E.P.O.
+# Taxman Mayhem — an augment draft for R.E.P.O.
 
 Between every level you draft. **Tax Breaks** are your augments; the **Audit** is the monsters'. **The tier is one random roll per screen for the whole lobby** (everyone's cards share it, the audit too), the first two screens can't both be Silver, and augments never repeat within a run. Odds drift from Silver-heavy at level 1 to mostly Prismatic by level 5 (configurable). 120 augments (60 player / 60 enemy), all live.
-
-> Previously listed as "Taxman Mayhem". If you still have that build, delete its folder from `BepInEx\plugins\` before installing this one (same plugin, twice = load error).
 
 Multiplayer-safe: the host runs the draft, picks sync via room/player properties, everyone must have the mod installed.
 

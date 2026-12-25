@@ -1,7 +1,7 @@
 {
-  "name": "Tax_Breaks",
-  "version_number": "1.6.0",
-  "website_url": "",
-  "description": "Augment draft for R.E.P.O. Between levels, pick 1 of 3 Tax Breaks (passive buffs for you) and the monsters get an Audit of the same tier. 120 augments, lobby-wide tier roll, no repeats in a run, host-authoritative. Hold L to see everyone's picks.",
+  "name": "Taxman_Mayhem",
+  "version_number": "1.6.13",
+  "website_url": "https://github.com/reevecastro/TaxManMayhem",
+  "description": "Augment draft for R.E.P.O. Between levels, the Taxman deals Tax Breaks (your augments) and an Audit (the monsters'). Lobby-wide tier roll, no repeats in a run. 120 augments. Hold L for the ledger.",
   "dependencies": ["BepInEx-BepInExPack-5.4.2100"]
 }

@@ -42,6 +42,7 @@ namespace TaxmanMayhem
         public readonly Queue<Tuple<string, int, Tier>> BackTaxQueue = new Queue<Tuple<string, int, Tier>>();
         public readonly Dictionary<int, int> LevelTier = new Dictionary<int, int>();   // host: level -> tier rolled
         public HashSet<string> AppliedResults = new HashSet<string>();
+        public readonly HashSet<string> UsedAudits = new HashSet<string>(); // audits already filed this run (extras avoid repeats)
         public bool Picked, EnemyPicked;
         public int PickIndex = -1, EnemyPickIndex = -1;
         public float Deadline;
@@ -116,7 +117,7 @@ namespace TaxmanMayhem
             HurtTaken = EnvHurtTaken = HealBonus = 1f; SpendAccum = 0; LastCurrency = -1; WasShop = false; DeadWatch.Clear();
             PlayerAlarmMult = CrouchVisionMult = 1f; ExtractionCashBonus = HaulBonus = ShopDiscount = 0f; GnomeValuables = 0; Effects.KillExtraValuable = 0; Effects.UsedRun = 0;
             QuietFeet = BeamTeam = HealingBeam = GhostStep = OrbMagnet = AntiOvercharge = false; TumbleDmg = 0f; ShopDiscountApplied = false;
-            BackTaxRound = 0; BackTaxSteam = ""; BackTaxForLevel = 0; BackTaxPending = 0; BackTaxQueue.Clear(); LevelTier.Clear(); Standing.Clear(); AuditMemoryMode = "";
+            BackTaxRound = 0; BackTaxSteam = ""; BackTaxForLevel = 0; BackTaxPending = 0; BackTaxQueue.Clear(); LevelTier.Clear(); Standing.Clear(); AuditMemoryMode = ""; UsedAudits.Clear();
             SteadyHands = SurplusBonus = PlayerOrbFlat = 0f; ItemWhisperer = HudExtraction = HudValuables = HeadStart = Trampoline = GhostGrabber = DuckGod = OrbPoker = false; DuckCooldown = 0f;
             LightPack = 0f; Midas = false;
             QuickHands = Slingshot = HeadHopper = Adrenaline = Blink = false; SlingshotBonus = 0f; AdrenalineBonus = 0f;
@@ -210,7 +211,7 @@ namespace TaxmanMayhem
     {
         public const string Guid = "reeve.taxmanmayhem";
         public const string Name = "Taxman Mayhem";
-        public const string Version = "1.6.0";
+        public const string Version = "1.6.13";
         public static TMPlugin Instance;
         public static ManualLogSource Log;
         public static RunState S = new RunState();
@@ -260,6 +261,7 @@ namespace TaxmanMayhem
             if (!Enabled.Value) return;
             Taxman.Tick();
             Effects.Tick();
+            Effects.SpendTick();
             _poll += Time.deltaTime;
             if (_poll < 0.5f) return;
             _poll = 0f;
@@ -561,6 +563,15 @@ namespace TaxmanMayhem
                     while (extra == chosen) extra = _rng.Next(S.EnemyCandidates.Count);
                     enemyIds.Add(S.EnemyCandidates[extra].Id);
                 }
+                // audit count scales with lobby size: 1 player = 1 audit, 16 players = 16. The draft's pick is always the first;
+                // the rest are dealt from the same tier, skipping anything already filed this run (pool dry = repeats allowed)
+                int auditTarget = Mathf.Clamp(players.Count, 1, 16) + (mayhem ? 1 : 0);
+                if (enemyIds.Count < auditTarget)
+                {
+                    var more = PickDistinct(Augments.Pool(Side.Enemy, S.Tier), auditTarget - enemyIds.Count, a => enemyIds.Contains(a.Id) || S.UsedAudits.Contains(a.Id));
+                    enemyIds.AddRange(more.Select(a => a.Id));
+                }
+                foreach (var id in enemyIds) S.UsedAudits.Add(id);
                 if (S.PickerSteam != "")
                 {
                     string pn = Names.Of(S.PickerSteam);

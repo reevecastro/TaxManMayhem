@@ -16,6 +16,7 @@ namespace TaxmanMayhem
     {
         // reflection handles (game fields are internal)
         public static readonly FieldInfo F_Health = AccessTools.Field(typeof(PlayerHealth), "health");
+        public static readonly FieldInfo F_MaxHealth = AccessTools.Field(typeof(PlayerHealth), "maxHealth");
         public static readonly FieldInfo F_HealthCurrent = AccessTools.Field(typeof(EnemyHealth), "healthCurrent");
         public static readonly FieldInfo F_Agent = AccessTools.Field(typeof(EnemyNavMeshAgent), "Agent");
         public static readonly FieldInfo F_DefaultSpeed = AccessTools.Field(typeof(EnemyNavMeshAgent), "DefaultSpeed");
@@ -98,6 +99,8 @@ namespace TaxmanMayhem
             foreach (var po in UnityEngine.Object.FindObjectsOfType<PhysGrabObject>())
             {
                 if (po == null || po.grabbed) continue;
+                // valuables only: doors, props and furniture stay where they are
+                if (po.GetComponent<ValuableObject>() == null && po.GetComponentInParent<ValuableObject>() == null && po.GetComponentInChildren<ValuableObject>() == null) continue;
                 var rb = po.GetComponent<Rigidbody>();
                 if (rb == null) continue;
                 Vector3 dir = c - po.transform.position;
@@ -118,31 +121,48 @@ namespace TaxmanMayhem
             }
             S.MagnetShieldUntil[po] = until;
         }
-        // keeps shielded items at zero fragility until the timer runs out, then restores their own values
+        // keeps shielded items at zero fragility until the timer runs out, then restores their own values.
+        // Rebuilt each frame instead of looked up by key: a DESTROYED Unity object compares equal to null, and a
+        // Dictionary throws ArgumentNullException on a null key — so a shattered shielded item used to error every frame.
         public static void MagnetShieldTick()
         {
             var S = TMPlugin.S;
             if (S.MagnetShieldUntil.Count == 0) return;
-            List<PhysGrabObject> done = null;
+            var keepUntil = new Dictionary<PhysGrabObject, float>();
+            var keepOrig = new Dictionary<PhysGrabObject, float[]>();
             foreach (var kv in S.MagnetShieldUntil)
             {
                 var po = kv.Key;
-                bool expired = Time.time > kv.Value;
-                if (po == null || expired)
+                if (po == null) continue; // destroyed while shielded: nothing left to restore, drop it
+                float[] orig;
+                bool hasOrig = S.MagnetShieldOrig.TryGetValue(po, out orig);
+                if (Time.time > kv.Value)
                 {
-                    if (po != null && S.MagnetShieldOrig.ContainsKey(po)) { var d = Detector(po); if (d != null) { d.impactFragilityMultiplier = S.MagnetShieldOrig[po][0]; d.fragilityMultiplier = S.MagnetShieldOrig[po][1]; } }
-                    if (done == null) done = new List<PhysGrabObject>();
-                    done.Add(po);
+                    var d = Detector(po);
+                    if (hasOrig && d != null) { d.impactFragilityMultiplier = orig[0]; d.fragilityMultiplier = orig[1]; }
                     continue;
                 }
-                var dz = Detector(po); if (dz != null) { dz.impactFragilityMultiplier = 0f; dz.fragilityMultiplier = 0f; }
+                var dz = Detector(po);
+                if (dz != null) { dz.impactFragilityMultiplier = 0f; dz.fragilityMultiplier = 0f; }
+                keepUntil[po] = kv.Value;
+                if (hasOrig) keepOrig[po] = orig;
             }
-            if (done != null) foreach (var po in done) { S.MagnetShieldUntil.Remove(po); S.MagnetShieldOrig.Remove(po); }
+            S.MagnetShieldUntil.Clear(); foreach (var kv in keepUntil) S.MagnetShieldUntil[kv.Key] = kv.Value;
+            S.MagnetShieldOrig.Clear(); foreach (var kv in keepOrig) S.MagnetShieldOrig[kv.Key] = kv.Value;
         }
+        // level/reset: restore every shielded item that still exists, then forget all of them (dead keys are simply dropped)
         public static void MagnetShieldClear()
         {
             var S = TMPlugin.S;
-            foreach (var kv in S.MagnetShieldUntil) { var po = kv.Key; if (po != null && S.MagnetShieldOrig.ContainsKey(po)) { var d = Detector(po); if (d != null) { d.impactFragilityMultiplier = S.MagnetShieldOrig[po][0]; d.fragilityMultiplier = S.MagnetShieldOrig[po][1]; } } }
+            foreach (var kv in S.MagnetShieldUntil)
+            {
+                var po = kv.Key;
+                if (po == null) continue;
+                float[] orig;
+                if (!S.MagnetShieldOrig.TryGetValue(po, out orig)) continue;
+                var d = Detector(po);
+                if (d != null) { d.impactFragilityMultiplier = orig[0]; d.fragilityMultiplier = orig[1]; }
+            }
             S.MagnetShieldUntil.Clear(); S.MagnetShieldOrig.Clear();
         }
         static void RequestHostAction(string kind, Vector3 c, float dmg, float radius)
@@ -170,6 +190,12 @@ namespace TaxmanMayhem
                     if (f[1] == "hit") HurtEnemiesNearHost(pos, radius, (int)dmg);
                     else if (f[1] == "duck") DuckBlastHost(pos);
                     else if (f[1] == "magnet") MagnetAtHost(pos);
+                    else if (f[1] == "heal")
+                    {
+                        var pv = PhotonView.Find((int)radius); // radius carries the teammate's view id for heal requests
+                        var av = pv == null ? null : (pv.GetComponentInParent<PlayerAvatar>() ?? pv.GetComponent<PlayerAvatar>());
+                        if (av != null && av.playerHealth != null) av.playerHealth.HealOther((int)dmg, true);
+                    }
                 }
                 catch (Exception e) { TMPlugin.Log.LogDebug("host action parse failed: " + e.Message); }
             }
@@ -474,7 +500,7 @@ namespace TaxmanMayhem
                 var map = new Dictionary<string, string> {
                     { "duck", "Enemy - Duck" }, { "clown", "Enemy - Beamer" }, { "beamer", "Enemy - Beamer" }, { "gnome", "Enemy - Gnome" }, { "headman", "Enemy - Head" },
                     { "loom", "Enemy - Shadow" }, { "reaper", "Enemy - Robe" }, { "apex", "Enemy - Hunter" }, { "trudge", "Enemy - Slow Walker" },
-                    { "shadow", "Enemy - Shadow" }, { "mentalist", "Enemy - Bowtie" }, { "rugrat", "Enemy - Snatcher" }, { "tricycle", "Enemy - Tricycle" },
+                    { "shadow", "Enemy - Shadow" }, { "mentalist", "Enemy - Bowtie" }, { "rugrat", "Enemy - Snatcher" }, { "hugger", "Enemy - Heart Hugger" }, { "tricycle", "Enemy - Tricycle" },
                     { "hunter", "Enemy - Hunter" }, { "robe", "Enemy - Robe" }, { "slowwalker", "Enemy - Slow Walker" }, { "bowtie", "Enemy - Bowtie" }, { "snatcher", "Enemy - Snatcher" }
                 };
                 foreach (var kv in map)
@@ -508,6 +534,22 @@ namespace TaxmanMayhem
             return best;
         }
 
+        // loose lookup for card names like "head" / "slow walker" / "peeper": exact key first, then the shortest setup whose name contains it (never a Group)
+        static EnemySetup FindSetupLoose(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            var exact = FindSetup(name);
+            if (exact != null) return exact;
+            string want = name.ToLowerInvariant();
+            EnemySetup best = null;
+            foreach (var s in _setupByName.Values)
+            {
+                if (s == null || string.IsNullOrEmpty(s.name) || s.name.Contains("Group")) continue;
+                if (s.name.ToLowerInvariant().Contains(want) && (best == null || s.name.Length < best.name.Length)) best = s;
+            }
+            return best;
+        }
+
         public static void RetroSpawn()
         {
             if (!TMPlugin.IsHost || TMPlugin.Instance == null || RetroBusy) return;
@@ -515,7 +557,7 @@ namespace TaxmanMayhem
             TMPlugin.Instance.StartCoroutine(RetroRoutine());
         }
 
-        static bool SpawnEnemy(EnemySetup s, Vector3 pos)
+        public static bool SpawnEnemy(EnemySetup s, Vector3 pos)
         {
             if (s == null || s.spawnObjects == null || s.spawnObjects.Count == 0) return false;
             if (s.spawnObjects.Any(p => p == null || p.Prefab == null)) return false;
@@ -526,7 +568,7 @@ namespace TaxmanMayhem
 
         // multiplayer room objects come from a prefab pool the level only pre-filled with ITS picks;
         // run the game's own PrefabsPrepare so a never-rolled monster (e.g. the Clown) exists on every client
-        static System.Collections.IEnumerator PrefabsReady(EnemySetup s)
+        public static System.Collections.IEnumerator PrefabsReady(EnemySetup s)
         {
             if (!TMPlugin.IsMP || s == null || s.spawnObjects == null) yield break;
             if (!s.spawnObjects.Any(p => p == null || p.Prefab == null)) yield break;
@@ -615,6 +657,49 @@ namespace TaxmanMayhem
                 yield return null;
             }
             S.DupQueue.Clear();
+            Hugger.Clear();
+            // multiplier audits (Gnome Horde x2, Gnome Apocalypse x5...): x N of zero is zero, so if the monster is not on the map the card brings N of its own
+            var multFor = new HashSet<string>();
+            foreach (var a in S.Audits)
+                foreach (var e in a.Effects)
+                {
+                    if (e.Kind != Kind.SpawnMultiply || e.Value <= 1f || !multFor.Add(e.Name) || spots.Count == 0) continue;
+                    var target = FindSetupLoose(e.Name);
+                    if (target == null || ed.enemiesSpawned.Any(x => x != null && SetupOf(x) == target)) continue;
+                    int n = Mathf.Max(1, Mathf.RoundToInt(e.Value));
+                    yield return PrefabsReady(target);
+                    for (int i = 0; i < n; i++)
+                    {
+                        if (SpawnEnemy(target, spots[UnityEngine.Random.Range(0, spots.Count)] + UnityEngine.Random.insideUnitSphere * 2f)) added++;
+                        yield return null;
+                    }
+                }
+            // named-monster audits (Hard Targets, Sharp Teeth, Eye in the Sky): a target that is not on the map gets sent in, one each
+            var sentFor = new HashSet<string>();
+            foreach (var a in S.Audits)
+                foreach (var e in a.Effects)
+                {
+                    if ((e.Kind != Kind.EnemyHPByName && e.Kind != Kind.EnemyDamageByName) || e.Value <= 0f || !sentFor.Add(e.Name)) continue;
+                    var target = FindSetupLoose(e.Name);
+                    if (target == null) continue;
+                    bool present = ed.enemiesSpawned.Any(x => x != null && SetupOf(x) == target);
+                    if (present || spots.Count == 0) continue;
+                    yield return PrefabsReady(target);
+                    if (SpawnEnemy(target, spots[UnityEngine.Random.Range(0, spots.Count)] + UnityEngine.Random.insideUnitSphere * 2f)) added++;
+                    yield return null;
+                }
+            if (S.HugItOut)
+            {
+                var hugger = FindSetup("hugger");
+                if (hugger != null)
+                    foreach (var ep in ed.enemiesSpawned.ToList())
+                    {
+                        if (ep == null || ep.gameObject == null || ep.gameObject.name.Contains("Hugger")) continue;
+                        yield return PrefabsReady(hugger);
+                        if (SpawnEnemy(hugger, ep.transform.position + Vector3.up * 1.2f)) { Hugger.Mark(ep); added++; }
+                        yield return null;
+                    }
+            }
             TMPlugin.Log.LogInfo("[Taxman] retro spawn: " + replaced + " swapped, " + added + " added");
             if (replaced + added > 0) Taxman.Say("AUDIT ENFORCED. The field audit has been... re-staffed.");
             RetroBusy = false;
@@ -661,7 +746,7 @@ namespace TaxmanMayhem
                         }
                     }
                     // Hide and Seek: only visible while actively hunting
-                    if (S.HideSeek && IsSpawned(ep))
+                    if (S.HideSeek && ep != null && IsSpawned(ep)) // destroyed Unity objects compare equal to null and must never become dictionary keys
                     {
                         Renderer[] rends2;
                         if (S.HideRenderers.TryGetValue(ep, out rends2))
@@ -674,6 +759,7 @@ namespace TaxmanMayhem
                     }
                     // cached per enemy: GetComponentsInChildren allocates every call, and this loop runs every frame
                     EnemyVision[] visions;
+                    if (ep == null) continue; // destroyed this frame: skip before it reaches the cache dictionary
                     if (!S.VisionCache.TryGetValue(ep, out visions)) { visions = ep.GetComponentsInChildren<EnemyVision>(true); S.VisionCache[ep] = visions; }
                     foreach (var v in visions)
                     {
@@ -790,31 +876,47 @@ namespace TaxmanMayhem
                 else { S.BouncedThisTumble = false; S.PrevTumbleVy = 0f; }
             }
             S.DuckCooldown -= Time.deltaTime;
-            // Steady Hands / Item Whisperer: soften fragility of the held item, restore shortly after release
-            var heldNow = HeldObject(local.physGrabber);
-            var heldDet = Detector(heldNow);
-            if (heldNow != null && heldDet != null && (S.SteadyHands > 0f || S.ItemWhisperer))
+            // Steady Hands / Item Whisperer: item damage is computed ONLY on the host (ImpactDetector.FixedUpdate bails on
+            // non-hosts), so the HOST enforces the softening for every player's held item, from each owner's synced augments
+            if (TMPlugin.IsHost && GameDirector.instance != null && GameDirector.instance.PlayerList != null
+                && S.Owned.Values.Any(l => l.Any(a => a.Effects.Any(e => e.Kind == Kind.SteadyHands || e.Kind == Kind.ItemWhisperer))))
             {
-                float[] orig;
-                if (!S.FragRestore.TryGetValue(heldNow, out orig))
+                foreach (var av in GameDirector.instance.PlayerList)
                 {
-                    var d = heldDet;
-                    orig = new[] { d.fragilityMultiplier, d.impactFragilityMultiplier, 0f };
-                    S.FragRestore[heldNow] = orig;
-                    d.fragilityMultiplier *= S.ItemWhisperer ? 0.05f : (1f - S.SteadyHands);
-                    d.impactFragilityMultiplier *= S.ItemWhisperer ? 0.05f : (1f - S.SteadyHands);
+                    var heldNow = HeldObject(av == null ? null : av.physGrabber);
+                    if (heldNow == null) continue;
+                    var owned = S.OwnedOf(SemiFunc.PlayerGetSteamID(av));
+                    float sh = owned.Sum(a => a.Effects.Where(e => e.Kind == Kind.SteadyHands).Sum(e => e.Value));
+                    bool iw = owned.Any(a => a.Effects.Any(e => e.Kind == Kind.ItemWhisperer));
+                    if (sh <= 0f && !iw) continue;
+                    var heldDet = Detector(heldNow);
+                    if (heldDet == null) continue;
+                    float[] orig;
+                    if (!S.FragRestore.TryGetValue(heldNow, out orig))
+                    {
+                        orig = new[] { heldDet.fragilityMultiplier, heldDet.impactFragilityMultiplier, 0f };
+                        S.FragRestore[heldNow] = orig;
+                        heldDet.fragilityMultiplier *= iw ? 0.05f : (1f - sh);
+                        heldDet.impactFragilityMultiplier *= iw ? 0.05f : (1f - sh);
+                    }
+                    orig[2] = Time.time; // last held
                 }
-                orig[2] = Time.time; // last held
             }
-            foreach (var kv in S.FragRestore.ToList())
+            // restore 2s after the last hold. Rebuilt, never Remove-by-key: a destroyed item compares equal to null and that throws.
             {
-                if (kv.Key == null) { S.FragRestore.Remove(kv.Key); continue; }
-                if (Time.time - kv.Value[2] > 2f)
+                var keepFrag = new Dictionary<PhysGrabObject, float[]>();
+                foreach (var kv in S.FragRestore)
                 {
-                    var d = Detector(kv.Key);
-                    if (d != null) { d.fragilityMultiplier = kv.Value[0]; d.impactFragilityMultiplier = kv.Value[1]; }
-                    S.FragRestore.Remove(kv.Key);
+                    if (kv.Key == null) continue;
+                    if (Time.time - kv.Value[2] > 2f)
+                    {
+                        var d = Detector(kv.Key);
+                        if (d != null) { d.fragilityMultiplier = kv.Value[0]; d.impactFragilityMultiplier = kv.Value[1]; }
+                        continue;
+                    }
+                    keepFrag[kv.Key] = kv.Value;
                 }
+                S.FragRestore.Clear(); foreach (var kv in keepFrag) S.FragRestore[kv.Key] = kv.Value;
             }
             // Blind Rage: animators sped up after a hurt, restored after 5s
             if (S.BlindRage)
@@ -974,7 +1076,9 @@ namespace TaxmanMayhem
                     {
                         int amt = (int)(S.HealAccum * (S.HealingBeam ? 10f : 3f));
                         S.HealAccum = 0f;
-                        mate.playerHealth.HealOther(amt, true);
+                        // HealOtherRPC only accepts the host or the avatar's owner as sender: a guest healing a TEAMMATE must go through the host
+                        if (TMPlugin.IsMP && !TMPlugin.IsHost) RequestHostAction("heal", mate.transform.position, amt, mate.photonView.ViewID);
+                        else mate.playerHealth.HealOther(amt, true);
                         if (S.BeamTeam) local.playerHealth.Heal(amt, true);
                     }
                 }
@@ -1039,9 +1143,13 @@ namespace TaxmanMayhem
             }
         }
 
+        // amount is in DOLLARS. The game stores currency in THOUSANDS (extraction credits haul / 1000),
+        // so raw dollars here read as x1000 on the HUD. Anything positive rounds up to the $1,000 minimum.
         public static void AddCurrency(int amount)
         {
             if (!TMPlugin.IsHost) return;
+            amount = Mathf.CeilToInt(amount / 1000f);
+            if (amount <= 0) return;
             var pm = PunManager.instance; var sm = StatsManager.instance;
             if (pm == null || sm == null) return;
             pm.SetRunStatSet("currency", sm.GetRunStatCurrency() + amount);
@@ -1067,8 +1175,15 @@ namespace TaxmanMayhem
                 foreach (var item in list) if (item != null) item.ValueDiscount(S.ShopDiscount); // ValueDiscount takes the FRACTION OFF (0.2 = 20% off)
                 Taxman.Say("Shop prices adjusted by department order. Do not ask why. {:D}");
             }
-            if (S.LastCurrency >= 0 && cur < S.LastCurrency) S.SpendAccum += S.LastCurrency - cur;
-            S.LastCurrency = cur;
+        }
+
+        // Big Spender: the team balance is watched every frame. Money only goes DOWN by spending, so a drop = a purchase,
+        // wherever it happens (shop checkout, truck upgrade stand, rerolls). Counted in real dollars; balance is in $1,000 units.
+        public static void SpendTick()
+        {
+            var S = TMPlugin.S;
+            var sm = StatsManager.instance; if (sm == null) return;
+            S.LastCurrency = sm.GetRunStatCurrency(); // purchases are counted by the checkout hooks (ShopSpent), host-side
             if (S.SpendAccum >= 10000 && S.Owned.Values.Any(l => l.Any(a => a.Effects.Any(e => e.Kind == Kind.SpenderHP))))
             {
                 while (S.SpendAccum >= 10000)
@@ -1078,7 +1193,11 @@ namespace TaxmanMayhem
                         foreach (var a in kv.Value)
                             foreach (var e in a.Effects)
                                 if (e.Kind == Kind.SpenderHP && PunManager.instance != null)
+                                {
                                     PunManager.instance.UpgradePlayerHealth(kv.Key, 1);
+                                    // UpgradePlayerHealth applies the +20 max HP right away on every client (the game's own UpdateHealthRightAway)
+                                    TMPlugin.Log.LogInfo("[Taxman] Big Spender: +20 max health for " + Names.Of(kv.Key));
+                                }
                 }
                 Taxman.Say("Big Spender bonus: max health increased. The department rewards consumption. {:D}");
             }
@@ -1171,29 +1290,61 @@ namespace TaxmanMayhem
                 if (SemiFunc.IsMultiplayer()) PhotonNetwork.InstantiateRoomObject("Valuables/" + AssetManager.instance.enemyValuableSmall.name, pos, Quaternion.identity, 0, null);
                 else UnityEngine.Object.Instantiate(AssetManager.instance.enemyValuableSmall, pos, Quaternion.identity);
             }
-            if (TMPlugin.IsHost && S.HugItOut && parent != null && !pname.Contains("hugger") && HuggerPath.TryGet(ref S.HuggerPath, ref S.HuggerResolved) && SemiFunc.IsMultiplayer())
+            if (TMPlugin.IsHost && S.HugItOut && parent != null && !pname.Contains("hugger"))
             {
-                Vector3 pos2 = __instance.transform.position + Vector3.up * 1.2f;
-                try { PhotonNetwork.InstantiateRoomObject(S.HuggerPath, pos2, Quaternion.identity, 0, null); } catch (Exception ex) { TMPlugin.Log.LogDebug("Hug It Out spawn failed: " + ex.Message); S.HugItOut = false; }
+                // 'Enemy - Heart Hugger' is a regular enemy setup: spawn it through the same path as every other monster card
+                var hugger = Effects.FindSetup("hugger");
+                if (hugger != null && TMPlugin.Instance != null && Hugger.Mark(parent)) Hugger.Spawn(hugger, parent.transform.position + Vector3.up * 1.2f);
             }
         }
     }
 
-    public static class HuggerPath
+    // Hug It Out: one Heart Hugger per monster that spawns after the draft (monsters already present are covered by RetroRoutine)
+    public static class Hugger
     {
-    public static bool TryGet(ref string path, ref bool resolved)
-    {
-        if (resolved) return !string.IsNullOrEmpty(path);
-        resolved = true;
-        var setup = Effects.FindSetup("hugger");
-        try
+        static readonly HashSet<EnemyParent> _hugged = new HashSet<EnemyParent>();
+        public static bool Mark(EnemyParent ep) { return _hugged.Add(ep); }
+        public static void Clear() { _hugged.Clear(); }
+        public static void Spawn(EnemySetup hugger, Vector3 pos) { TMPlugin.Instance.StartCoroutine(Routine(hugger, pos)); }
+        static System.Collections.IEnumerator Routine(EnemySetup hugger, Vector3 pos)
         {
-            if (setup != null && setup.spawnObjects != null && setup.spawnObjects.Count > 0 && !string.IsNullOrEmpty(setup.spawnObjects[0].ResourcePath)) path = setup.spawnObjects[0].ResourcePath;
+            yield return Effects.PrefabsReady(hugger);
+            Effects.SpawnEnemy(hugger, pos);
         }
-        catch (Exception e) { TMPlugin.Log.LogDebug("hugger path lookup: " + e.Message); }
-        if (string.IsNullOrEmpty(path)) TMPlugin.Log.LogWarning("Hug It Out: no hugger setup/resource path found");
-        return !string.IsNullOrEmpty(path);
     }
+
+    // === SHOP CHECKOUT — the game only deducts money here, and only on the host (IsMasterClientOrSingleplayer) ===
+    // Balance is read right before and right after each checkout call; the difference is a real purchase.
+    public static class Checkout
+    {
+    static int _balanceBeforeCheckout = -1;
+    public static void Before() { var sm = StatsManager.instance; _balanceBeforeCheckout = sm == null ? -1 : sm.GetRunStatCurrency(); }
+    public static void Spent()
+    {
+        var S = TMPlugin.S;
+        var sm = StatsManager.instance;
+        if (_balanceBeforeCheckout < 0 || sm == null) return;
+        int drop = _balanceBeforeCheckout - sm.GetRunStatCurrency();
+        _balanceBeforeCheckout = -1;
+        if (drop <= 0) return;
+        int dollars = drop * 1000;
+        S.SpendAccum += dollars;
+        TMPlugin.Log.LogInfo("[Taxman] purchase seen: $" + dollars + " (run total $" + S.SpendAccum + ")");
+    }
+    }
+
+    [HarmonyPatch(typeof(ExtractionPoint), "DestroyTheFirstPhysObjectsInShopList")]
+    static class CheckoutPatch1
+    {
+        [HarmonyPrefix] static void Prefix() { Checkout.Before(); }
+        [HarmonyPostfix] static void Postfix() { Checkout.Spent(); }
+    }
+
+    [HarmonyPatch(typeof(ExtractionPoint), "DestroyAllPhysObjectsInShoppingList")]
+    static class CheckoutPatch2
+    {
+        [HarmonyPrefix] static void Prefix() { Checkout.Before(); }
+        [HarmonyPostfix] static void Postfix() { Checkout.Spent(); }
     }
 
     // === v2 hook set ===
@@ -1220,16 +1371,21 @@ namespace TaxmanMayhem
         }
     }
 
-    [HarmonyPatch(typeof(ExtractionPoint), "StateTaxReturn")]
+    // Tax Evasion: every currency payout that INCREASES the team balance gets +X%, added after the game's own credit.
+    // (The old hook multiplied the raw dollar haul before the game's /1000 integer step, so the bonus vanished.)
+    [HarmonyPatch(typeof(SemiFunc), "StatSetRunCurrency")]
     static class TaxReturnPatch
     {
         [HarmonyPrefix]
-        static void Prefix(ExtractionPoint __instance)
+        static void Prefix(ref int value)
         {
             var S = TMPlugin.S;
-            if (S.ExtractionCashBonus <= 0f || Effects.F_ExtractionHaul == null) return;
-            int haul = (int)Effects.F_ExtractionHaul.GetValue(__instance);
-            Effects.F_ExtractionHaul.SetValue(__instance, Mathf.CeilToInt(haul * (1f + S.ExtractionCashBonus)));
+            if (S.ExtractionCashBonus <= 0f || !TMPlugin.IsHost) return;
+            var sm = StatsManager.instance;
+            if (sm == null) return;
+            int delta = value - sm.GetRunStatCurrency();
+            if (delta <= 0) return;
+            value = value + (int)(delta * S.ExtractionCashBonus + 0.5f); // rounded to the nearest $1,000, the game's unit
         }
     }
 

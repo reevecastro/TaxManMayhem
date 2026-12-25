@@ -73,7 +73,7 @@ namespace TaxmanMayhem
             Add("p_spring_heels", P, S1, "Spring Heels", "+12% walk speed.", true, new Eff(Kind.MoveSpeed, 0.12f));
             Add("p_steady_hands", P, S1, "Steady Hands", "Items in your beam take 50% less impact damage (and for 2s after you let go).", true, new Eff(Kind.SteadyHands, 0.5f));
             Add("p_bird_dog", P, S1, "Bird Dog", "Extraction points show as HUD markers through walls.", true, new Eff(Kind.HudExtraction, 1));
-            Add("p_shop_stipend", P, S1, "Shop Stipend", "+$500 team money every shop visit.", true, new Eff(Kind.CurrencyPerShop, 500));
+            Add("p_shop_stipend", P, S1, "Shop Stipend", "+$1,000 team money every shop visit.", true, new Eff(Kind.CurrencyPerShop, 1000));
             Add("p_sprinters_lung", P, S1, "Sprinter's Lung", "+10 stamina.", true, new Eff(Kind.Stamina, 1));
             Add("p_soft_landing", P, S1, "Soft Landing", "Fall, pit and environmental damage -25%.", true, new Eff(Kind.EnvHurtTaken, 0.25f));
             Add("p_battery_sip", P, S1, "Battery Sip", "Dead-head battery lasts ~14s longer.", true, new Eff(Kind.HeadBattery, 3));
@@ -90,7 +90,7 @@ namespace TaxmanMayhem
             Add("p_rugrat_tax", P, S2, "Rugrat Tax", "Monsters drop +1 valuable on death (team-wide).", true, new Eff(Kind.KillExtraValuable, 1));
             Add("p_beam_team", P, S2, "Beam Team", "Grabbing a teammate heals both of you 3 HP/s.", true, new Eff(Kind.BeamTeam, 1));
             Add("p_gremlin", P, S2, "Gremlin", "Monsters' crouched-detection range -25% (team-wide).", true, new Eff(Kind.Gremlin, 1));
-            Add("p_tax_evasion", P, S2, "Tax Evasion", "Every extraction payout +10% cash (team-wide).", true, new Eff(Kind.ExtractionCashBonus, 0.1f));
+            Add("p_tax_evasion", P, S2, "Tax Evasion", "Every extraction payout +10% cash, team-wide (rounded to the nearest $1,000).", true, new Eff(Kind.ExtractionCashBonus, 0.1f));
             Add("p_orb_poker", P, S2, "Orb Poker", "Enemy Orbs: 25% worth triple, 10% pop when destroyed (team-wide).", true, new Eff(Kind.OrbPoker, 1));
             Add("p_tumble_weaponry", P, S2, "Tumble Weaponry", "Tumble impacts deal +30 damage to monsters within 3m.", true, new Eff(Kind.TumbleImpactDamage, 30, "3"));
             Add("p_second_wind", P, S2, "Second Wind", "Once per level, survive a lethal hit at 1 HP.", true, new Eff(Kind.AutoSurviveLevel, 1));
@@ -161,17 +161,17 @@ namespace TaxmanMayhem
             Add("e_overcharged", E, S2, "Overcharged", "Grabbers overcharge while monsters are near, this level.", true, new Eff(Kind.EnemyOvercharge, 1));
             Add("e_loud_neighbors", E, S2, "Loud Neighbors", "Extraction alarms pull monsters from twice as far this level.", true, new Eff(Kind.AlarmRadius, 1f));
             Add("e_speedrun_sunday", E, S2, "Speedrun Sunday", "Monsters +20% speed, quota -20% this level.", true, new Eff(Kind.EnemySpeed, 0.2f), new Eff(Kind.Quota, -0.2f));
-            Add("e_gnome_horde", E, S2, "Gnome Horde", "Gnome count x2 this level.", true, new Eff(Kind.SpawnMultiply, 2, "gnome"));
+            Add("e_gnome_horde", E, S2, "Gnome Horde", "Gnome count x2 this level (brings 2 if there are none).", true, new Eff(Kind.SpawnMultiply, 2, "gnome"));
             Add("e_blind_rage", E, S2, "Blind Rage", "Monsters move 20% faster for 5s after being hurt this level.", true, new Eff(Kind.BlindRage, 0.2f));
             Add("e_second_shift", E, S2, "Second Shift", "+1 monster from each danger pool this level.", true, new Eff(Kind.SpawnExtra, 1));
             Add("e_bounty_hunters", E, S2, "Bounty Hunters", "A Headman spawns at level start.", true, new Eff(Kind.SpawnForce, 0, "headman"));
             Add("e_clown_parade", E, S2, "Clown Parade", "+2 Clowns this level.", true, new Eff(Kind.SpawnForce, 0, "clown+clown"));
             Add("e_hearing_aids", E, S2, "Hearing Aids", "All monsters hear twice as far this level.", true, new Eff(Kind.EnemyHearing, 1f));
             Add("e_eye_sky", E, S2, "Eye in the Sky", "Peeper stare damage x2 this level.", true, new Eff(Kind.EnemyDamageByName, 1f, "peeper"), new Eff(Kind.EnemyDamageByName, 1f, "ceiling"));
-            Add("e_shadow_games", E, S2, "Shadow Games", "Shadow Child count x2 this level.", true, new Eff(Kind.SpawnMultiply, 2, "shadow"));
-            Add("e_heart_attack", E, S2, "Hard Targets", "Headmen, Robes and Slow Walkers get +100% HP this level.", true, new Eff(Kind.EnemyHPByName, 1f, "head"), new Eff(Kind.EnemyHPByName, 1f, "robe"), new Eff(Kind.EnemyHPByName, 1f, "slow walker"));
+            Add("e_shadow_games", E, S2, "Shadow Games", "Shadow Child count x2 this level (brings 2 if there are none).", true, new Eff(Kind.SpawnMultiply, 2, "shadow"));
+            Add("e_heart_attack", E, S2, "Hard Targets", "Headmen, Robes and Slow Walkers get +100% HP this level. Any that is not on the map is sent in.", true, new Eff(Kind.EnemyHPByName, 1f, "head"), new Eff(Kind.EnemyHPByName, 1f, "robe"), new Eff(Kind.EnemyHPByName, 1f, "slow walker"));
             Add("e_explosive_temper", E, S2, "Explosive Temper", "Banger explosions are 50% bigger this level.", true, new Eff(Kind.ExplosionSize, 0.5f));
-            Add("e_rugrat_riot", E, S2, "Rugrat Riot", "+50% Rugrats this level.", true, new Eff(Kind.SpawnMultiply, 1.5f, "rugrat"));
+            Add("e_rugrat_riot", E, S2, "Rugrat Riot", "+50% Rugrats this level (brings 2 if there are none).", true, new Eff(Kind.SpawnMultiply, 1.5f, "rugrat"));
             Add("e_cold_storage", E, S2, "Cold Storage", "No health packs this level.", true, new Eff(Kind.NoHealthPacks, 1));
             Add("e_tar_pit", E, S2, "Tar Pit", "Players 10% slower while carrying very heavy items this level.", true, new Eff(Kind.CarryHeavy, 0.1f));
             Add("e_static_field", E, S2, "Static Field", "Grabber range -20% this level.", true, new Eff(Kind.GrabberRangeDebuff, 0.2f));
@@ -189,13 +189,13 @@ namespace TaxmanMayhem
             Add("e_hug_it_out", E, S3, "Hug It Out", "Every monster arrives with a Heart Hugger escort this level.", true, new Eff(Kind.HugItOut, 1));
             Add("e_double_trouble", E, S3, "Double Trouble", "Every monster has a twin this level.", true, new Eff(Kind.SpawnDuplicate, 1f));
             Add("e_enforcers", E, S3, "Taxman's Enforcers", "Monster damage +100% this level.", true, new Eff(Kind.EnemyDamage, 1f));
-            Add("e_gnome_apocalypse", E, S3, "Gnome Apocalypse", "Gnome count x5 this level.", true, new Eff(Kind.SpawnMultiply, 5, "gnome"));
+            Add("e_gnome_apocalypse", E, S3, "Gnome Apocalypse", "Gnome count x5 this level (brings 5 if there are none).", true, new Eff(Kind.SpawnMultiply, 5, "gnome"));
             Add("e_hide_seek", E, S3, "Hide and Seek", "Monsters are invisible until they are hunting someone this level.", true, new Eff(Kind.HideSeek, 1));
             Add("e_speed_demon", E, S3, "Speed Demon", "All monsters +50% speed this level.", true, new Eff(Kind.EnemySpeed, 0.5f));
             Add("e_heavy_gravity", E, S3, "Heavy Gravity", "Jump height halved this level.", true, new Eff(Kind.PlayerJumpDebuff, 0.5f));
             Add("e_instant_alarm", E, S3, "Instant Alarm", "Every extraction point opens and alarms the moment someone leaves the truck.", true, new Eff(Kind.InstantAlarm, 1));
             Add("e_apex_council", E, S3, "Apex Council", "3 Apex Predators this level.", true, new Eff(Kind.SpawnForce, 0, "apex+apex+apex"));
-            Add("e_mind_games", E, S3, "Mind Games", "Mentalist count x3 this level.", true, new Eff(Kind.SpawnMultiply, 3, "mentalist"));
+            Add("e_mind_games", E, S3, "Mind Games", "Mentalist count x3 this level (brings 3 if there are none).", true, new Eff(Kind.SpawnMultiply, 3, "mentalist"));
             Add("e_final_boss", E, S3, "Final Boss", "Loom + Headman + Clown + Trudge from the start.", true, new Eff(Kind.SpawnForce, 0, "loom+headman+clown+trudge"));
         }
     }
